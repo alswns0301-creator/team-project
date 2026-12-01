@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api, ApiError } from "../api";
+import type { User, Vehicle } from "../../../../packages/contracts";
+import { api, ApiError, time } from "../api";
 import { NeighborhoodSearch } from "../NeighborhoodSearch";
 import { DemoVerification } from "../DemoVerification";
 import {
@@ -50,6 +51,30 @@ export function AuthPage({ screen }: { screen: number }) {
   const verification = useData<any[]>(
     screen === 7 && user ? "/me/verifications" : null,
   );
+  const bookingVehicleId = params.get("vehicle");
+  const bookingStart = params.get("startsAt");
+  const bookingEnd = params.get("endsAt");
+  const pendingBooking = Boolean(
+    params.get("resumeBooking") === "1" && bookingVehicleId &&
+    bookingStart && bookingEnd &&
+    Date.parse(bookingEnd) > Date.parse(bookingStart),
+  );
+  const bookingVehicle = useData<Vehicle>(
+    screen === 3 && pendingBooking ? `/vehicles/${bookingVehicleId}` : null,
+  );
+  function finishSignIn(account: User) {
+    go(account.activeRole === "host" ? 25 : pendingBooking ? 15 : 8, {
+      resumeBooking: null,
+      verificationReturn: null,
+    });
+  }
+  function finishVerification(account: User) {
+    if (params.get("verificationReturn") === "16") {
+      go(16, { verificationReturn: null, resumeBooking: null });
+      return;
+    }
+    finishSignIn(account);
+  }
   const fail = (e: unknown) => setMessage((e as Error).message);
   const signingUp = params.get("signup") === "1";
   const acceptedRequired = requiredConsents.every(([key]) => choices[key]);
@@ -171,12 +196,23 @@ export function AuthPage({ screen }: { screen: number }) {
         <Intro
           title="근차 로그인"
         />
+        {pendingBooking && (
+          <Load resource={bookingVehicle}>
+            {(vehicle) => (
+              <Card>
+                <h2>{vehicle.name}</h2>
+                <p>{time(bookingStart!)}부터 {time(bookingEnd!)}까지</p>
+                <p className="muted">로그인하면 이 예약의 예상 요금 화면으로 돌아와요.</p>
+              </Card>
+            )}
+          </Load>
+        )}
         <Form
           submit="로그인"
           onSubmit={async (d) => {
-            const logged = await api("/auth/login", "POST", d);
+            const logged = await api<User>("/auth/login", "POST", d);
             setUser(logged);
-            go(logged.activeRole === "host" ? 25 : 8);
+            finishSignIn(logged);
           }}
         >
           <Input label="아이디" name="loginId" autoComplete="username" />
@@ -211,7 +247,8 @@ export function AuthPage({ screen }: { screen: number }) {
                   notify(
                     "새 체험 계정으로 시작했어.",
                   );
-                  go(role === "host" ? 25 : 5);
+                  if (role === "host") go(25, { resumeBooking: null });
+                  else go(5);
                 }}
               />
             ))}
@@ -226,7 +263,7 @@ export function AuthPage({ screen }: { screen: number }) {
         )}
         {message && <Notice>{message}</Notice>}
         <Menu label="처음 오셨나요? 회원가입" onClick={() => go(2)} />
-        <Menu label="로그인 없이 차량 둘러보기" onClick={() => go(1)} />
+        <Menu label="로그인 없이 차량 둘러보기" onClick={() => go(1, { resumeBooking: null })} />
       </>
     );
   if (screen === 4)
@@ -420,16 +457,7 @@ export function AuthPage({ screen }: { screen: number }) {
       <DemoVerification
         kind="license"
         label="테스트 면허로 계속"
-        onComplete={() => {
-          go(
-            params.get("verificationReturn") === "16"
-              ? 16
-              : user.activeRole === "host"
-                ? 25
-                : 8,
-            { verificationReturn: null },
-          );
-        }}
+        onComplete={() => finishVerification(user)}
       />
       <Load resource={verification}>
         {(list) =>
@@ -445,14 +473,7 @@ export function AuthPage({ screen }: { screen: number }) {
         onSubmit={async (d) => {
           await api("/verifications/license", "POST", d);
           notify("개발 모드 면허 확인을 저장했습니다.");
-          go(
-            params.get("verificationReturn") === "16"
-              ? 16
-              : user.activeRole === "host"
-                ? 25
-                : 8,
-            { verificationReturn: null },
-          );
+          finishVerification(user);
         }}
       >
         <Select

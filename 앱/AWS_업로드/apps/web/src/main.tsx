@@ -92,6 +92,10 @@ function App() {
     values: Record<string, string | number | null> = {},
   ) {
     const query = new URLSearchParams(params);
+    if (next === 12 && values.vehicle && values.vehicle !== params.get("vehicle")) {
+      for (const key of ["startsAt", "endsAt", "insuranceId", "resumeBooking"])
+        query.delete(key);
+    }
     for (const [key, value] of Object.entries(values)) {
       if (value === null) query.delete(key);
       else query.set(key, String(value));

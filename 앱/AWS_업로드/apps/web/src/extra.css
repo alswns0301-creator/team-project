@@ -66,6 +66,20 @@
   padding: 12px;
   min-height: 40px;
 }
+.compact-search form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.compact-search .field,
+.compact-search .button {
+  margin: 0;
+}
+.compact-search .button {
+  min-height: 44px;
+  font-size: 14px;
+}
 .map-prices {
   display: flex;
   gap: 8px;

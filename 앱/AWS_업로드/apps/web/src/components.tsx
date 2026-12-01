@@ -252,18 +252,20 @@ export function Select({
   name,
   options,
   value,
+  emptyLabel = "",
 }: {
   label: string;
   name: string;
   options: string[];
   value?: string;
+  emptyLabel?: string;
 }) {
   return (
     <label className="field">
       <span>{label}</span>
       <select name={name} defaultValue={value}>
         {options.map((option) => (
-          <option key={option}>{option}</option>
+          <option key={option} value={option}>{option || emptyLabel}</option>
         ))}
       </select>
     </label>
@@ -324,56 +326,56 @@ export function Menu({
     </button>
   );
 }
-export function VehiclePhotoPlaceholder() {
-  return <p className="vehicle-photo-placeholder">등록된 차량 사진이 없어요</p>;
-}
 export function VehicleCard({
   vehicle,
   host = false,
+  eager = false,
 }: {
   vehicle: Vehicle;
   host?: boolean;
+  eager?: boolean;
 }) {
   const { go } = useApp();
   return (
     <article className="vehicle-card">
-      <div className="vehicle-image">
-        {vehicle.photos?.[0] ? (
-          <img src={vehicle.photos[0].url} alt={`${vehicle.name} 외관`} />
-        ) : (
-          <VehiclePhotoPlaceholder />
-        )}
-        <span className="pill">
-          {vehicle.grade ? `${vehicle.grade} 외관 등급` : vehicle.fuel}
-        </span>
-      </div>
       <div className="vehicle-copy">
-        <h2>{vehicle.name}</h2>
-        <ul className="vehicle-specs">
-          <li>{vehicle.year}년식</li>
-          <li>{vehicle.fuel}</li>
-          <li>{vehicle.bodyType}</li>
-          <li>{vehicle.seats}인승</li>
-        </ul>
-        <small>
-          {!host && "★ "}
-          {vehicle.reviewCount
-            ? Number(vehicle.rating).toFixed(1)
-            : host
-              ? ""
-              : "첫 후기를 기다려요"}
-          {host ? ` · ${vehicle.status}` : ""}
-        </small>
-        <div className="vehicle-price">
-          <strong>{money(vehicle.dailyPrice)}</strong>
-          <span> / 일</span>
+        <div className="vehicle-card-summary">
+          <div>
+            <h2>{vehicle.name}</h2>
+            <ul className="vehicle-specs">
+              <li>{vehicle.year}년식</li>
+              <li>{vehicle.fuel}</li>
+              <li>{vehicle.bodyType}</li>
+              <li>{vehicle.seats}인승</li>
+            </ul>
+            <small>
+              {vehicle.reviewCount ? `평점 ${Number(vehicle.rating).toFixed(1)}. ` : ""}
+              {vehicle.grade ? `외관 ${vehicle.grade} 등급. ` : ""}
+              {host ? vehicle.status : vehicle.area}
+              {!vehicle.photos?.[0] && " · 사진 없음"}
+            </small>
+          </div>
+          {vehicle.photos?.[0] && (
+            <img
+              className="vehicle-thumbnail"
+              src={vehicle.photos[0].url}
+              alt={`${vehicle.name} 외관`}
+              loading={eager ? "eager" : "lazy"}
+            />
+          )}
         </div>
-        <Button
-          secondary
-          onClick={() => go(host ? 27 : 12, { vehicle: vehicle.id })}
-        >
-          {host ? "차량 관리" : "차량 상세 보기"}
-        </Button>
+        <div className="vehicle-card-actions">
+          <div className="vehicle-price">
+            <span>하루 </span>
+            <strong>{money(vehicle.dailyPrice)}</strong>
+          </div>
+          <Button
+            secondary
+            onClick={() => go(host ? 27 : 12, { vehicle: vehicle.id })}
+          >
+            {host ? "차량 관리" : "차량 상세 보기"}
+          </Button>
+        </div>
       </div>
     </article>
   );

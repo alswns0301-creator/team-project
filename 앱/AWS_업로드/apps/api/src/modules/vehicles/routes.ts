@@ -13,6 +13,7 @@ const searchSchema = z.object({
   seats: z.coerce.number().int().min(2).max(12).optional(),
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().max(1_000_000).optional(),
+  photos: z.literal("1").optional(),
   sort: z.enum(["price", "priceDesc", "rating"]).default("price"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
@@ -37,6 +38,11 @@ vehicleRoutes.get("/vehicles", async (req, res) => {
       where.push(clause);
       values.push(clause.includes("LIKE") ? `%${value}%` : value);
     }
+  if (q.photos) {
+    where.push(
+      "v.id IN (SELECT p.vehicle_id FROM vehicle_photos p)",
+    );
+  }
   ensure(
     !(q.minPrice != null && q.maxPrice != null && q.minPrice > q.maxPrice),
     400,
@@ -116,7 +122,7 @@ vehicleRoutes.get("/vehicles/:id/availability", async (req, res) => {
   ensure(
     await one(
       pool,
-      "SELECT id FROM vehicles WHERE id=? AND status='published'",
+      "SELECT id FROM vehicles WHERE id=? AND status='published' AND deleted_at IS NULL",
       [id],
     ),
     404,

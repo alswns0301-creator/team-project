@@ -368,6 +368,20 @@ test("차량 등록부터 테스트 AI 분석과 차량 공개까지 진행돼",
     "demo",
   );
   assert.equal((await request("/vehicles")).value.items.length, 1);
+  const unphotographed = store.add("vehicles", {
+    id: randomUUID(),
+    host_id: hostId,
+    name: "사진 없는 차량",
+    status: "published",
+  });
+  try {
+    assert.equal((await request("/vehicles", { token: null })).value.total, 2);
+    const photosOnly = (await request("/vehicles?photos=1", { token: null })).value;
+    assert.equal(photosOnly.total, 1);
+    assert.deepEqual(photosOnly.items.map((item) => item.id), [vehicleId]);
+  } finally {
+    unphotographed.deleted_at = new Date().toISOString();
+  }
   // 예시 화면을 반복해서 봐도 실제 AI용 10회 제한에 막히지 않아야 해.
   for (let i = 0; i < 12; i++) {
     await request(`/host/vehicles/${vehicleId}/pricing-recommendation`, {
@@ -638,6 +652,29 @@ test("실제 브라우저에서 테스트 인증 버튼과 전체 54개 화면�
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(base);
     await page.getByRole("heading", { name: "빌릴 차량을 찾아보세요" }).waitFor();
+    await page.getByRole("button", { name: "차량 검색", exact: true }).click();
+    await page.getByRole("button", { name: "사진 있는 차량" }).click();
+    await page.waitForURL("**/screens/10?photos=1");
+    await page.getByRole("button", { name: "차량 상세 보기", exact: true }).click();
+    await page.getByRole("button", { name: "날짜와 예상 요금 확인" }).click();
+    await page.getByRole("heading", { name: "대여 가능 기간" }).waitFor();
+    await page.getByRole("button", { name: "예상 요금 확인", exact: true }).click();
+    await page.getByRole("heading", { name: "결제 예정 금액", exact: true }).waitFor();
+    const shownQuote = await page.locator(".total strong").innerText();
+    const savedSelection = new URL(page.url()).searchParams;
+    await page.getByRole("button", { name: "로그인하고 예약 계속" }).click();
+    await page.getByText("로그인하면 이 예약의 예상 요금 화면으로 돌아와요.").waitFor();
+    await page.getByLabel("아이디", { exact: true }).fill("testguest");
+    await page.getByLabel("비밀번호", { exact: true }).fill("Test1234!");
+    await page.getByRole("button", { name: "로그인", exact: true }).last().click();
+    await page.waitForURL("**/screens/15?**");
+    await page.getByRole("button", { name: "결제수단 선택", exact: true }).waitFor();
+    for (const key of ["vehicle", "startsAt", "endsAt", "insuranceId"]) {
+      assert.equal(new URL(page.url()).searchParams.get(key), savedSelection.get(key));
+    }
+    assert.equal(await page.locator(".total strong").innerText(), shownQuote);
+    await context.clearCookies();
+    await page.goto(base);
     await page.getByRole("button", { name: "회원가입 없이 체험하기" }).click();
     await page.getByRole("button", { name: "처음 오셨나요? 회원가입" }).click();
     await page.getByRole("button", { name: "선택하고 계속" }).click();

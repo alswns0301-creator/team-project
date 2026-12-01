@@ -17,7 +17,6 @@ import {
   Row,
   Select,
   VehicleCard,
-  VehiclePhotoPlaceholder,
   useApp,
   useData,
 } from "../components";
@@ -26,8 +25,8 @@ export function GuestPage({ screen }: { screen: number }) {
   if ([1, 8, 9, 10, 11].includes(screen)) return <Search screen={screen} />;
   if (screen === 45) return user ? <GuestBookings /> : <NeedLogin />;
   if ([12, 13].includes(screen)) return <VehicleDetail screen={screen} />;
-  if (!user) return <NeedLogin />;
-  if ([17, 18].includes(screen)) return <BookingDetail screen={screen} />;
+  if ([17, 18].includes(screen)) return user ? <BookingDetail screen={screen} /> : <NeedLogin />;
+  if (screen === 16 && !user) return <NeedLogin />;
   if (!params.get("vehicle"))
     return <Notice>차량 검색에서 차량을 먼저 선택해 주세요.</Notice>;
   return <Reservation screen={screen} />;
@@ -45,6 +44,7 @@ function Search({ screen }: { screen: number }) {
     "seats",
     "minPrice",
     "maxPrice",
+    "photos",
     "sort",
     "startsAt",
     "endsAt",
@@ -70,8 +70,8 @@ function Search({ screen }: { screen: number }) {
           {(data) => (
             <>
               {data.total ? (
-                data.items.map((v: Vehicle) => (
-                  <VehicleCard key={v.id} vehicle={v} />
+                data.items.map((v, index) => (
+                  <VehicleCard key={v.id} vehicle={v} eager={index === 0} />
                 ))
               ) : (
                 <Notice>이 지역에 등록된 차량이 없어요.</Notice>
@@ -93,9 +93,10 @@ function Search({ screen }: { screen: number }) {
           onSubmit={async (d) => {
             go(
               10,
-              Object.fromEntries(
-                Object.entries(d).map(([k, v]) => [k, v || null]),
-              ),
+              {
+                ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v || null])),
+                photos: d.photos || null,
+              },
             );
           }}
         >
@@ -118,8 +119,14 @@ function Search({ screen }: { screen: number }) {
               label={String(label)}
               options={options as string[]}
               value={params.get(String(name)) ?? ""}
+              emptyLabel="제한 없음"
             />
           ))}
+          <label className="check">
+            <input type="checkbox" name="photos" value="1"
+              defaultChecked={params.get("photos") === "1"} />
+            사진이 등록된 차량만 보기
+          </label>
           <div className="columns">
             <Input
               label="최소 일예산"
@@ -150,6 +157,7 @@ function Search({ screen }: { screen: number }) {
               seats: null,
               minPrice: null,
               maxPrice: null,
+              photos: null,
             })
           }
         >
@@ -163,7 +171,9 @@ function Search({ screen }: { screen: number }) {
         title={
           screen === 1
             ? "빌릴 차량을 찾아보세요"
-            : `안녕하세요${user ? `, ${user.nickname}님` : ""}`
+            : screen === 10
+              ? "차량 검색 결과"
+              : `안녕하세요${user ? `, ${user.nickname}님` : ""}`
         }
         description={
           screen === 1
@@ -171,7 +181,7 @@ function Search({ screen }: { screen: number }) {
             : user?.neighborhood ?? undefined
         }
       />
-      <div className="search-box">
+      <div className={screen === 10 ? "search-box compact-search" : "search-box"}>
         <Form
           submit="차량 검색"
           onSubmit={async (d) => {
@@ -181,7 +191,7 @@ function Search({ screen }: { screen: number }) {
         >
           <Input
             name="area"
-            label="어디에서 출발하시나요?"
+            label={screen === 10 ? "출발 지역" : "어디에서 출발하시나요?"}
             value={params.get("area") ?? ""}
             placeholder="동네 이름으로 검색"
             required={false}
@@ -240,9 +250,19 @@ function Search({ screen }: { screen: number }) {
           </button>
         ))}
         <button onClick={() => go(11)}>☷ 필터</button>
+        <button
+          className={params.get("photos") === "1" ? "selected" : ""}
+          aria-pressed={params.get("photos") === "1"}
+          onClick={() => {
+            setPage(1);
+            go(10, { photos: params.get("photos") === "1" ? null : "1" });
+          }}
+        >
+          사진 있는 차량
+        </button>
       </div>
       <div className="section-head">
-        <h2>내 주변 차량</h2>
+        <h2>{params.get("area") ? `${params.get("area")} 차량` : "등록 차량"}</h2>
         <select
           aria-label="정렬"
           value={params.get("sort") || "price"}
@@ -256,10 +276,10 @@ function Search({ screen }: { screen: number }) {
       <Load resource={vehicles}>
         {(data) => (
           <>
-            <p className="muted">주변 차량 {data.total}대</p>
+            <p className="muted">검색 결과 {data.total}대</p>
             {data.items.length ? (
-              data.items.map((v: Vehicle) => (
-                <VehicleCard key={v.id} vehicle={v} />
+              data.items.map((v, index) => (
+                <VehicleCard key={v.id} vehicle={v} eager={index === 0} />
               ))
             ) : (
               <Notice>
@@ -309,21 +329,25 @@ function VehicleDetail({ screen }: { screen: number }) {
         <>
           {screen === 12 ? (
             <>
-              <div className="detail-hero">
-                {v.photos[0] ? (
-                  <img src={v.photos[0].url} alt={v.name} />
-                ) : (
-                  <VehiclePhotoPlaceholder />
-                )}
-                <span className="pill">
-                  {v.grade ? `${v.grade} 외관 등급` : "분석 전"}
-                </span>
-              </div>
               <Intro
                 title={v.name}
                 description={`${v.year}년식 · ${v.fuel} · ${v.bodyType} · ${v.seats}인승`}
               />
+              <div className="price-callout">
+                <span>하루 대여료</span>
+                <strong>{money(v.dailyPrice)}</strong>
+              </div>
+              <Button onClick={() => go(14)}>날짜와 예상 요금 확인</Button>
+              {v.photos[0] ? (
+                <div className="detail-hero">
+                  <img src={v.photos[0].url} alt={`${v.name} 외관`} />
+                  {v.grade && <span className="pill">외관 {v.grade} 등급</span>}
+                </div>
+              ) : (
+                <p className="muted spaced">등록된 차량 사진이 없어요.</p>
+              )}
               <Card>
+                {v.grade && !v.photos[0] && <Row label="외관 등급" value={v.grade} />}
                 <Row
                   label="이용 후기"
                   value={
@@ -336,8 +360,7 @@ function VehicleDetail({ screen }: { screen: number }) {
                 <p className="muted">{v.description}</p>
               </Card>
               <Menu
-                label="호스트 등록 차량 정보"
-                detail={`${v.size} ${v.bodyType} · ${v.efficiency} ${v.efficiencyUnit}`}
+                label="차량 세부 정보 보기"
                 onClick={() => go(13)}
               />
               <Load resource={reviews}>
@@ -382,47 +405,71 @@ function VehicleDetail({ screen }: { screen: number }) {
               <Notice>
                 보험 보장은 예약 단계에서 선택한 상품을 기준으로 확인합니다.
               </Notice>
+              <Button onClick={() => go(14)}>날짜와 예상 요금 확인</Button>
             </>
           )}
-          <div className="price-callout">
-            <span>1일 대여료</span>
-            <strong>{money(v.dailyPrice)}</strong>
-          </div>
-          <Button onClick={() => go(14)}>날짜 선택하고 예약하기</Button>
         </>
       )}
     </Load>
   );
 }
+type Availability = { available: AvailabilityRange[]; blocked: AvailabilityRange[] };
+type AvailabilityRange = { startsAt: string; endsAt: string };
+
+function availabilityTime(value: string) {
+  return Date.parse(value.includes(" ") ? value.replace(" ", "T") + "Z" : value);
+}
+
+function localReservationTime(timestamp: number) {
+  return new Date(timestamp + 9 * 3600000).toISOString().slice(0, 16);
+}
+
+function availablePeriods(data: Availability) {
+  const earliest = Math.ceil((Date.now() + 15 * 60000) / 60000) * 60000;
+  const blocks = data.blocked.map(({ startsAt, endsAt }) => ({
+    start: Math.floor(availabilityTime(startsAt) / 60000) * 60000,
+    end: Math.ceil(availabilityTime(endsAt) / 60000) * 60000,
+  })).sort((a, b) => a.start - b.start);
+  const free: { start: number; end: number }[] = [];
+  for (const range of data.available) {
+    let start = Math.max(earliest, Math.ceil(availabilityTime(range.startsAt) / 60000) * 60000);
+    const end = Math.floor(availabilityTime(range.endsAt) / 60000) * 60000;
+    if (end <= start) continue;
+    for (const block of blocks) {
+      if (block.end <= start) continue;
+      if (block.start >= end) break;
+      if (block.start > start) free.push({ start, end: block.start });
+      start = Math.max(start, block.end);
+    }
+    if (end > start) free.push({ start, end });
+  }
+  return free.sort((a, b) => a.start - b.start);
+}
+
 function Reservation({ screen }: { screen: number }) {
-  const { params, go, notify } = useApp(),
+  const { params, go, notify, user } = useApp(),
     id = params.get("vehicle")!;
   const vehicle = useData<Vehicle>(`/vehicles/${id}`),
-    availability = useData<any>(
+    availability = useData<Availability>(
       screen === 14 ? `/vehicles/${id}/availability` : null,
     ),
-    insurance = useData<any[]>("/insurance-products"),
+    insurance = useData<any[]>(screen === 48 ? "/insurance-products" : null),
     methods = useData<any[]>(screen === 16 ? "/me/payment-methods" : null);
   const [requestKey] = useState(() => createRequestKey()),
     [selectedMethod, setSelectedMethod] = useState(""),
     [quote, setQuote] = useState<Price | null>(null);
-  const startsAt = params.get("startsAt"),
-    endsAt = params.get("endsAt"),
+  const rawStart = params.get("startsAt"),
+    rawEnd = params.get("endsAt"),
+    startsAt = rawStart && Number.isFinite(Date.parse(rawStart)) ? rawStart : null,
+    endsAt = rawEnd && Number.isFinite(Date.parse(rawEnd)) ? rawEnd : null,
     insuranceId = params.get("insuranceId") || "full";
   const period = { vehicleId: id, startsAt, endsAt, insuranceId };
-  const defaultStart =
-      new Date(Date.now() + 86400000 + 9 * 3600000).toISOString().slice(0, 10) +
-      "T10:00",
-    defaultEnd =
-      new Date(Date.now() + 2 * 86400000 + 9 * 3600000)
-        .toISOString()
-        .slice(0, 10) + "T10:00";
   if (screen === 14)
     return (
       <>
         <Intro
-          title="언제 떠나실 건가요?"
-          description="대여와 반납 시간은 한국 시각을 기준으로 합니다."
+          title="대여 날짜를 선택해요"
+          description="로그인 없이 가능한 일정과 예상 요금을 확인할 수 있어요. 시간은 한국 기준이에요."
         />
         <Load resource={vehicle}>
           {(v) => (
@@ -432,63 +479,45 @@ function Reservation({ screen }: { screen: number }) {
             </Card>
           )}
         </Load>
-        <Form
-          submit="일정 확인"
-          onSubmit={async (d) => {
-            const start = new Date(d.startsAt + ":00+09:00").toISOString(),
-              end = new Date(d.endsAt + ":00+09:00").toISOString();
-            await api("/bookings/quote", "POST", {
-              vehicleId: id,
-              startsAt: start,
-              endsAt: end,
-              insuranceId,
-            });
-            go(15, { startsAt: start, endsAt: end, insuranceId });
-          }}
-        >
-          <Input
-            label="대여 시작"
-            name="startsAt"
-            type="datetime-local"
-            value={
-              startsAt
-                ? new Date(Date.parse(startsAt) + 9 * 3600000)
-                    .toISOString()
-                    .slice(0, 16)
-                : defaultStart
-            }
-          />
-          <Input
-            label="반납 예정"
-            name="endsAt"
-            type="datetime-local"
-            value={
-              endsAt
-                ? new Date(Date.parse(endsAt) + 9 * 3600000)
-                    .toISOString()
-                    .slice(0, 16)
-                : defaultEnd
-            }
-          />
-        </Form>
         <Load resource={availability}>
-          {(data) => (
-            <Card>
-              <h2>대여 가능 기간</h2>
-              {data.available.map((a: any, i: number) => (
-                <p className="muted" key={i}>
-                  {time(a.startsAt.replace(" ", "T") + "Z")} ~{" "}
-                  {time(a.endsAt.replace(" ", "T") + "Z")}
-                </p>
-              ))}
-              {data.blocked.length > 0 && (
-                <Notice>
-                  {data.blocked.length}개의 예약 기간이 있습니다. 제출할 때 최종
-                  가용 시간을 다시 확인합니다.
-                </Notice>
-              )}
-            </Card>
-          )}
+          {(data) => {
+            const periods = availablePeriods(data);
+            const first = periods[0];
+            if (!first) return <Notice>현재 예약할 수 있는 일정이 없어요.</Notice>;
+            return (
+              <>
+                <Card>
+                  <h2>대여 가능 기간</h2>
+                  {periods.slice(0, 5).map(({ start, end }, index) => (
+                    <p className="muted" key={index}>
+                      {time(new Date(start).toISOString())}부터 {time(new Date(end).toISOString())}까지
+                    </p>
+                  ))}
+                </Card>
+                <Form
+                  submit="예상 요금 확인"
+                  onSubmit={async (d) => {
+                    const start = Date.parse(d.startsAt + ":00+09:00"),
+                      end = Date.parse(d.endsAt + ":00+09:00");
+                    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+                      throw new Error("대여 시작과 반납 시간을 확인해 줘.");
+                    const selected = {
+                      startsAt: new Date(start).toISOString(),
+                      endsAt: new Date(end).toISOString(),
+                      insuranceId,
+                    };
+                    await api("/bookings/quote", "POST", { vehicleId: id, ...selected });
+                    go(15, selected);
+                  }}
+                >
+                  <Input label="대여 시작" name="startsAt" type="datetime-local"
+                    value={localReservationTime(startsAt ? Date.parse(startsAt) : first.start)} />
+                  <Input label="반납 예정" name="endsAt" type="datetime-local"
+                    value={localReservationTime(endsAt ? Date.parse(endsAt) : Math.min(first.start + 86400000, first.end))} />
+                </Form>
+              </>
+            );
+          }}
         </Load>
       </>
     );
@@ -557,8 +586,8 @@ function Reservation({ screen }: { screen: number }) {
             detail={insuranceId === "full" ? "완전자차" : "일반자차"}
             onClick={() => go(48)}
           />
-          <Button disabled={!quote} onClick={() => go(16)}>
-            결제수단 선택
+          <Button disabled={!quote} onClick={() => user ? go(16) : go(3, { resumeBooking: 1 })}>
+            {user ? "결제수단 선택" : "로그인하고 예약 계속"}
           </Button>
         </>
       ) : (

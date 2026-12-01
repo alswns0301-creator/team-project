@@ -113,6 +113,11 @@ export function createDemoStore() {
   }
   function filter(records, where, values) {
     let result = records;
+    if (where.includes("v.id IN (SELECT p.vehicle_id FROM vehicle_photos p)")) {
+      result = result.filter((vehicle) =>
+        tables.vehicle_photos.some((photo) => photo.vehicle_id === vehicle.id),
+      );
+    }
     let valueIndex = 0;
     const originalWhere = where;
     values = [...values];
