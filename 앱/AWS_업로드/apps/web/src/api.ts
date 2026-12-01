@@ -138,9 +138,10 @@ export const money = (value: number = 0) =>
     currency: "KRW",
     maximumFractionDigits: 0,
   }).format(value);
-export const time = (value: string) =>
+export const time = (value: string, includeYear = false) =>
   new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
+    year: includeYear ? "numeric" : undefined,
     month: "long",
     day: "numeric",
     hour: "2-digit",

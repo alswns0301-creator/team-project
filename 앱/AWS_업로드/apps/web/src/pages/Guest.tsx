@@ -490,7 +490,8 @@ function Reservation({ screen }: { screen: number }) {
                   <h2>대여 가능 기간</h2>
                   {periods.slice(0, 5).map(({ start, end }, index) => (
                     <p className="muted" key={index}>
-                      {time(new Date(start).toISOString())}부터 {time(new Date(end).toISOString())}까지
+                      {time(new Date(start).toISOString(), true)}부터{" "}
+                      {time(new Date(end).toISOString(), true)}까지
                     </p>
                   ))}
                 </Card>
@@ -571,24 +572,32 @@ function Reservation({ screen }: { screen: number }) {
         {(v) => (
           <Card>
             <h2>{v.name}</h2>
-            <Row label="대여 시작" value={time(startsAt)} />
-            <Row label="반납 예정" value={time(endsAt)} />
-            <Row label="인수 지역" value={v.area} />
+            {screen === 15 ? (
+              <>
+                <p className="muted">대여 {time(startsAt, true)}부터 {time(endsAt, true)}까지</p>
+                <p className="muted">인수 지역 {v.area}</p>
+              </>
+            ) : (
+              <>
+                <Row label="대여 시작" value={time(startsAt, true)} />
+                <Row label="반납 예정" value={time(endsAt, true)} />
+                <Row label="인수 지역" value={v.area} />
+              </>
+            )}
           </Card>
         )}
       </Load>
       <Quote period={period} onLoad={setQuote} />
       {screen === 15 ? (
         <>
-          <Menu label="대여 일정 수정" onClick={() => go(14)} />
-          <Menu
-            label="보험 선택"
-            detail={insuranceId === "full" ? "완전자차" : "일반자차"}
-            onClick={() => go(48)}
-          />
           <Button disabled={!quote} onClick={() => user ? go(16) : go(3, { resumeBooking: 1 })}>
             {user ? "결제수단 선택" : "로그인하고 예약 계속"}
           </Button>
+          <Menu label="대여 일정 수정" onClick={() => go(14)} />
+          <Menu
+            label={`보험 변경 (${insuranceId === "full" ? "완전자차" : "일반자차"})`}
+            onClick={() => go(48)}
+          />
         </>
       ) : (
         <>

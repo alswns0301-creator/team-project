@@ -201,7 +201,7 @@ export function AuthPage({ screen }: { screen: number }) {
             {(vehicle) => (
               <Card>
                 <h2>{vehicle.name}</h2>
-                <p>{time(bookingStart!)}부터 {time(bookingEnd!)}까지</p>
+                <p>{time(bookingStart!, true)}부터 {time(bookingEnd!, true)}까지</p>
                 <p className="muted">로그인하면 이 예약의 예상 요금 화면으로 돌아와요.</p>
               </Card>
             )}

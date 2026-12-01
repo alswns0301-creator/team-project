@@ -657,7 +657,9 @@ test("실제 브라우저에서 테스트 인증 버튼과 전체 54개 화면�
     await page.waitForURL("**/screens/10?photos=1");
     await page.getByRole("button", { name: "차량 상세 보기", exact: true }).click();
     await page.getByRole("button", { name: "날짜와 예상 요금 확인" }).click();
-    await page.getByRole("heading", { name: "대여 가능 기간" }).waitFor();
+    const scheduleCard = page.getByRole("heading", { name: "대여 가능 기간" }).locator("..");
+    await scheduleCard.waitFor();
+    assert.match(await scheduleCard.innerText(), /\d{4}년 .*부터 .*\d{4}년 .*까지/);
     await page.getByRole("button", { name: "예상 요금 확인", exact: true }).click();
     await page.getByRole("heading", { name: "결제 예정 금액", exact: true }).waitFor();
     const shownQuote = await page.locator(".total strong").innerText();

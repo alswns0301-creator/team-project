@@ -584,6 +584,9 @@ details p {
   justify-content: space-between;
   gap: 12px;
 }
+.vehicle-card-summary > div {
+  min-width: 0;
+}
 .vehicle-card-actions {
   align-items: center;
   flex-wrap: wrap;
