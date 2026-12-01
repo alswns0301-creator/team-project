@@ -1,0 +1,52 @@
+{
+    "name": "geuncha",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=22.12"
+    },
+    "scripts": {
+        "build": "tsc -p apps/api/tsconfig.json && vite build --config apps/web/vite.config.ts",
+        "start": "node scripts/serve.mjs",
+        "typecheck": "tsc --noEmit && tsc -p apps/api/tsconfig.json --noEmit",
+        "db:migrate": "tsc -p apps/api/tsconfig.json && node dist/api/apps/api/src/database/migrate.js",
+        "db:schema": "node scripts/export-schema.mjs",
+        "test:db": "tsc -p apps/api/tsconfig.json && node --test tests/database.test.mjs",
+        "test:app": "npm run build && node --test --test-concurrency=1 tests/demo.test.mjs"
+    },
+    "dependencies": {
+        "@aws-sdk/client-bedrock-runtime": "^3.1180.0",
+        "@capacitor/android": "^8.6.2",
+        "@capacitor/app": "^8.1.2",
+        "@capacitor/core": "^8.6.2",
+        "@capacitor/geolocation": "^8.2.4",
+        "@capacitor/ios": "^8.6.2",
+        "dotenv": "^18.0.10",
+        "express": "^5.3.0",
+        "express-rate-limit": "^8.7.4",
+        "helmet": "^8.3.0",
+        "leaflet": "^1.9.4",
+        "mariadb": "^3.5.5",
+        "multer": "^2.5.0",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "sharp": "^0.35.6",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@capacitor/cli": "^8.6.2",
+        "@playwright/test": "^1.65.1",
+        "@types/express": "^5.0.6",
+        "@types/leaflet": "^1.9.22",
+        "@types/multer": "^2.3.0",
+        "@types/node": "^26.6.6",
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.3.0",
+        "prettier": "^3.10.1",
+        "tsx": "^4.23.15",
+        "typescript": "^7.0.2",
+        "vite": "^8.3.8"
+    }
+}
