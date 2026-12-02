@@ -206,6 +206,7 @@ export function Input({
   max,
   placeholder,
   autoComplete,
+  onValueChange,
 }: {
   label: string;
   name: string;
@@ -216,6 +217,7 @@ export function Input({
   max?: string | number;
   placeholder?: string;
   autoComplete?: string;
+  onValueChange?: (value: string) => void;
 }) {
   if (type === "datetime-local")
     return (
@@ -242,6 +244,7 @@ export function Input({
           step={type === "number" ? "any" : undefined}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          onChange={(event) => onValueChange?.(event.currentTarget.value)}
         />
       }
     </label>

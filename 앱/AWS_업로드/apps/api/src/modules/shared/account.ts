@@ -30,6 +30,20 @@ accountRoutes.get("/me/reputation", async (req, res) => {
     },
   });
 });
+accountRoutes.get("/me/reviews", async (req, res) => {
+  const user = requireUser(req);
+  const page = z.coerce.number().int().min(1).max(1000000).default(1).parse(req.query.page);
+  const pageSize = 10;
+  const reviews = await rows(
+    pool,
+    `SELECT r.id,r.rating,r.content,r.created_at,u.nickname AS author,v.name AS vehicle_name
+     FROM reviews r JOIN users u ON u.id=r.author_id
+     JOIN bookings b ON b.id=r.booking_id JOIN vehicles v ON v.id=b.vehicle_id
+     WHERE r.target_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 11 OFFSET ?`,
+    [user.id, (page - 1) * pageSize],
+  );
+  res.json({ data: { reviews: reviews.slice(0, pageSize), hasMore: reviews.length > pageSize } });
+});
 accountRoutes.get("/me/address", async (req, res) => {
   const user = requireUser(req);
   const record = await one(

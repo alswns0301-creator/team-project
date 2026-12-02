@@ -399,37 +399,34 @@ details p {
   margin-top: 8px;
 }
 .role-card {
-  padding: 24px 20px;
+  min-height: 44px;
+  padding: 8px 16px;
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: center;
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-edge);
   border-radius: 16px;
   background: var(--surface);
-  margin: 16px 0;
+  margin: 8px 0;
   text-align: left;
+  cursor: pointer;
 }
 .role-card.selected {
-  border: 2px solid var(--accent);
+  border-color: var(--accent);
   background: var(--mint-surface);
 }
 .role-card small {
   display: block;
-  font-size: 11px;
   color: var(--muted);
-  margin-top: 8px;
-}
-.role-symbol {
-  background: var(--pale-green);
-  color: var(--accent-ink);
-  border-radius: 13px;
-  padding: 16px;
-  font-weight: 800;
-  font-size: 20px;
 }
 .role-card input {
-  margin-left: auto;
+  flex-shrink: 0;
+  margin: 0;
+}
+.received-review-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .divider {
   color: var(--muted);

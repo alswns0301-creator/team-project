@@ -135,7 +135,7 @@ function App() {
       return <GuestPage screen={screen} />;
     if (
       [
-        19, 20, 21, 22, 23, 24, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 52,
+        19, 20, 21, 22, 23, 24, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 52, 54,
       ].includes(screen)
     )
       return <SharedPage screen={screen} />;

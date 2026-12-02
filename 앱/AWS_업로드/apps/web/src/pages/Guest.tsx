@@ -198,6 +198,9 @@ function Search({ screen }: { screen: number }) {
           />
         </Form>
       </div>
+      {screen === 1 && !user && (
+        <Button secondary onClick={() => go(2)}>회원가입</Button>
+      )}
       {screen === 1 && !user && runtime.demoMode && (
         <Button secondary onClick={() => go(3)}>
           회원가입 없이 체험하기
@@ -744,8 +747,8 @@ export function BookingDetail({
     : {
         REQUESTED: "호스트가 승인하면 이 화면에서 결제할 수 있어.",
         APPROVED: "결제하면 예약이 확정돼.",
-        CONFIRMED: "차를 받으면 사진과 계기판을 기록하고 이용을 시작해 줘.",
-        IN_USE: "차를 돌려준 뒤 반납 사진과 계기판을 기록해 줘.",
+        CONFIRMED: "차를 받으면 외관 사진을 찍고 주행거리를 입력해 줘.",
+        IN_USE: "차를 돌려준 뒤 외관 사진을 찍고 주행거리를 입력해 줘.",
         RETURNED: "인수·반납 사진을 비교하고 차량 상태를 확인해 줘.",
         SETTLEMENT_PENDING: "최종 정산에서 누구의 확인이 남았는지 볼 수 있어.",
       };

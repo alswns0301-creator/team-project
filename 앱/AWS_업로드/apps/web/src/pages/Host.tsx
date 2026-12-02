@@ -72,7 +72,11 @@ function Dashboard() {
         {(d) => (
           <div className="columns">
             <Card>
-              <Row label="내 차량" value={`${d.vehicleCount}대`} />
+              <Menu
+                label="내 차량"
+                detail={`${d.vehicleCount}대`}
+                onClick={() => go(26)}
+              />
             </Card>
             <Card>
               <Menu
@@ -276,7 +280,7 @@ function VehicleEdit({
           ],
           [30, "세부사항과 인수 위치", v.pickupAddress],
           [31, "차량 사진", `${v.photos.length}/8장`],
-          [32, "개발 외관 분석", v.grade ? `${v.grade}등급 예시` : "분석 전"],
+          [32, "AI 외관 분석", v.grade ? `참고 등급 ${v.grade}` : "분석 전"],
           [33, "일정과 요금", `${money(v.dailyPrice)} / 일`],
         ].map(([screen, label, detail]) => (
           <Menu
@@ -567,7 +571,7 @@ function Photos({ vehicle: v }: { vehicle: Vehicle }) {
       />
       <Notice>
         {aiDemoMode
-          ? "시연 모드에서는 사진 없이 외관 분석 예시를 볼 수 있습니다."
+          ? "사진을 올리기 전에도 외관 분석 예시를 확인할 수 있어요."
           : "AI가 차량 사진 8장을 분석해 외관 참고 결과를 제공합니다. 차량 진위 확인이나 현장 점검을 대신하지 않습니다."}
       </Notice>
       {analyzing && <AIWaiting />}
@@ -682,7 +686,7 @@ function InspectionAIExample() {
     <>
       <Intro
         title="인수·반납 사진 비교 AI 예시"
-        description="실제 예약 사진을 분석하지 않은 발표용 예시입니다."
+        description="비교 화면에 어떤 결과가 표시되는지 보여 주는 예시예요."
       />
       <Load resource={example}>
         {(data) => (
@@ -936,7 +940,7 @@ function PricingReason({ id }: { id: string }) {
         {(r) => (
           <>
             <div className="earnings-hero">
-              <span>AI suggested daily price</span>
+              <span>AI 추천 하루 요금</span>
               <strong>{money(r.amount)}</strong>
               <small>현재 설정 {money(r.currentPrice)}</small>
             </div>
@@ -948,7 +952,7 @@ function PricingReason({ id }: { id: string }) {
                   r.average ? money(r.average) : "비교 표본 없음 · 현재가 기준"
                 }
               />
-              <Row label="개발 외관 등급" value={r.grade || "분석 전"} />
+              <Row label="외관 참고 등급" value={r.grade || "분석 전"} />
             </Card>
             <Notice>
               {r.message} 실제 수요·예약률 상승을 보장하지 않습니다.

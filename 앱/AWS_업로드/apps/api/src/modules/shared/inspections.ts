@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -95,18 +95,16 @@ inspectionRoutes.put("/bookings/:id/inspections/:phase", async (req, res) => {
       new Set(data.photos.map((p) => p.uploadId)).size === data.photos.length,
       400,
       "DUPLICATE_PHOTO",
-      "각 방향과 계기판은 별도의 사진으로 등록해 주세요.",
+      "각 방향은 별도의 사진으로 등록해 주세요.",
     );
     for (const photo of data.photos)
       await ownUpload(db, photo.uploadId, user.id, "inspection");
     if (!draft)
       ensure(
-        [...photoAngles, "odometer"].every((angle) =>
-          angles.includes(angle as (typeof angles)[number]),
-        ),
+        photoAngles.every((angle) => angles.includes(angle)),
         400,
         "PHOTOS_REQUIRED",
-        "8방향 외관과 계기판 사진이 모두 필요합니다.",
+        "8방향 외관 사진이 모두 필요합니다.",
       );
     if (phase === "return") {
       const pickup = await one(
@@ -179,7 +177,25 @@ inspectionRoutes.put("/bookings/:id/inspections/:phase", async (req, res) => {
   });
   res.json({ data: { saved: true, submitted: !draft } });
 });
-inspectionRoutes.get("/bookings/:id/comparison", async (req, res) => {
+const comparisonRuns = new Map<string, ReturnType<typeof compareInspectionDamage>>();
+
+async function runComparison(id: string, force: boolean) {
+  if (!force && !aiDemoEnabled) {
+    const saved = await cachedInspectionComparison(id);
+    if (saved) return saved;
+  }
+  const started = comparisonRuns.get(id);
+  if (started) return started;
+  const comparison = compareInspectionDamage(id);
+  comparisonRuns.set(id, comparison);
+  try {
+    return await comparison;
+  } finally {
+    comparisonRuns.delete(id);
+  }
+}
+
+async function comparisonResponse(req: Request, res: Response) {
   const user = requireUser(req),
     id = z.uuid().parse(req.params.id);
   const booking = await participant(pool, id, user.id);
@@ -194,23 +210,23 @@ inspectionRoutes.get("/bookings/:id/comparison", async (req, res) => {
         inspection.phase === phase && inspection.status === "submitted",
     ),
   );
-  const aiResult = complete
-    ? aiDemoEnabled
-      ? await compareInspectionDamage(id)
-      : ((await cachedInspectionComparison(id)) ??
-        (config.AI_PROVIDER === "bedrock"
-          ? await compareInspectionDamage(id).catch((error: unknown) => {
+  const canAnalyze = complete && (aiDemoEnabled || config.AI_PROVIDER === "bedrock");
+  const force = req.method === "POST";
+  ensure(!force || canAnalyze, 409, "AI_UNAVAILABLE", "지금은 AI 비교를 실행할 수 없습니다.");
+  const aiResult = canAnalyze
+    ? await runComparison(id, force).catch((error: unknown) => {
+              if (force) throw error;
               console.warn("Inspection AI analysis unavailable", {
                 bookingId: id,
                 error: error instanceof Error ? error.name : "UnknownError",
               });
               return null;
             })
-          : null))
     : null;
   res.json({
     data: {
       bookingStatus: booking.status,
+      canAnalyze,
       inspections,
       acknowledgements: await rows(
         pool,
@@ -229,7 +245,9 @@ inspectionRoutes.get("/bookings/:id/comparison", async (req, res) => {
           : "인수와 반납 사진을 모두 제출하면 AI 비교를 진행해."),
     },
   });
-});
+}
+inspectionRoutes.get("/bookings/:id/comparison", comparisonResponse);
+inspectionRoutes.post("/bookings/:id/comparison", comparisonResponse);
 inspectionRoutes.post(
   "/bookings/:id/comparison/acknowledgements",
   async (req, res) => {

@@ -3,9 +3,10 @@ import { VerificationStatus } from "../VerificationStatus";
 import { DemoVerification } from "../DemoVerification";
 import { useEffect, useRef, useState } from "react";
 import { photoAngles } from "../../../../packages/contracts";
-import { aiMinimumWait, api, money, time } from "../api";
+import { api, money, time } from "../api";
 import {
   Button,
+  AIWaiting,
   Card,
   Form,
   Input,
@@ -26,6 +27,7 @@ export function SharedPage({ screen }: { screen: number }) {
   if (screen === 42) return <Support />;
   if (!user) return <NeedLogin />;
   if (screen === 52) return <InquiryHistory />;
+  if (screen === 54) return <ReceivedReviews />;
   if (screen === 19) return <Chat />;
   if (screen === 20 || screen === 21)
     return <Inspection phase={screen === 20 ? "pickup" : "return"} />;
@@ -197,8 +199,7 @@ function Inspection({ phase }: { phase: "pickup" | "return" }) {
         description="밝은 곳에서 같은 각도로 촬영해 주세요."
       />
       <Notice>
-        외관 8방향과 주행거리 계기판 사진이 모두 필요합니다. 실제 사진만
-        증빙으로 올려 주세요.
+        차량 외관 사진을 8방향에서 찍고, 계기판에 나온 주행거리를 입력해 주세요.
       </Notice>
       <Load resource={resource}>
         {(list) => (
@@ -226,7 +227,7 @@ function InspectionForm({
   onDone: () => void;
 }) {
   const [photos, setPhotos] = useState<Photo[]>(
-      initial?.photos?.map((p: any) => ({
+      initial?.photos?.filter((p: Photo) => p.angle !== "odometer").map((p: Photo) => ({
         angle: p.angle,
         uploadId: p.uploadId,
         url: p.url,
@@ -234,7 +235,7 @@ function InspectionForm({
     ),
     [busy, setBusy] = useState(false);
   const { notify } = useApp();
-  const missingAngles = ["odometer", ...photoAngles].filter(
+  const missingAngles = photoAngles.filter(
     (angle) => !photos.some((photo) => photo.angle === angle),
   );
   if (initial?.status === "submitted")
@@ -272,17 +273,18 @@ function InspectionForm({
           type="number"
           min={0}
           max={9999999}
+          required
           value={initial?.odometerKm ?? ""}
         />
         <PhotoGrid
-          angles={["odometer", ...photoAngles]}
+          angles={[...photoAngles]}
           purpose="inspection"
           photos={photos}
           onChange={setPhotos}
           onBusy={setBusy}
         />
         <p role="status">
-          사진 {photos.length}/9장 등록
+          사진 {photos.length}/{photoAngles.length}장 등록
           {missingAngles.length > 0 && ` · ${missingAngles.length}장 남음`}
         </p>
         <Button
@@ -310,19 +312,12 @@ function InspectionForm({
   );
 }
 function Comparison() {
-  const { params, user, go, refresh } = useApp(),
+  const { params, user, go, refresh, notify } = useApp(),
     id = params.get("booking"),
     images = useData<any[]>(id ? `/bookings/${id}/inspections` : null),
-    complete = ["pickup", "return"].every((phase) =>
-      images.data?.some(
-        (inspection) =>
-          inspection.phase === phase && inspection.status === "submitted",
-      ),
-    ),
-    comparison = useData<any>(
-      id && images.data ? `/bookings/${id}/comparison` : null,
-      complete ? aiMinimumWait : 0,
-    );
+    endpoint = id ? `/bookings/${id}/comparison` : null,
+    comparison = useData<any>(endpoint),
+    [rerunning, setRerunning] = useState(false);
   if (!id) return <NeedBooking />;
   if (images.loading || images.error)
     return (
@@ -334,7 +329,8 @@ function Comparison() {
   return (
     <>
       <Intro title="인수·반납 상태 비교" />
-      <Load resource={comparison} ai={complete}>
+      {rerunning && <AIWaiting />}
+      <Load resource={comparison}>
         {(data) => {
           const decision = data.acknowledgements.find(
             (ack: any) => ack.userId === user!.id,
@@ -344,6 +340,25 @@ function Comparison() {
           );
           return (
             <>
+              {data.canAnalyze && (
+                <Button
+                  secondary
+                  disabled={rerunning}
+                  onClick={async () => {
+                    setRerunning(true);
+                    try {
+                      await api(endpoint!, "POST");
+                      refresh();
+                    } catch (error) {
+                      notify((error as Error).message);
+                    } finally {
+                      setRerunning(false);
+                    }
+                  }}
+                >
+                  AI 비교 다시 하기
+                </Button>
+              )}
               <Load resource={images}>
                 {(list) => (
                   <>
@@ -458,7 +473,7 @@ function Comparison() {
   );
 }
 function Settlement() {
-  const { params, go, refresh } = useApp(),
+  const { params, go, refresh, user } = useApp(),
     id = params.get("booking"),
     resource = useData<any>(id ? `/bookings/${id}/settlement` : null);
   if (!id) return <NeedBooking />;
@@ -537,6 +552,9 @@ function Settlement() {
           );
         }}
       </Load>
+      <Button secondary onClick={() => go(user!.activeRole === "host" ? 25 : 8, { booking: null })}>
+        홈으로 가기
+      </Button>
     </>
   );
 }
@@ -643,6 +661,62 @@ function Review() {
     </>
   );
 }
+type ReceivedReview = {
+  id: string;
+  author: string;
+  vehicleName: string;
+  rating: number;
+  content: string;
+  createdAt: string;
+};
+
+function ReceivedReviews() {
+  const { go, params, user } = useApp();
+  const requestedPage = Number(params.get("reviewPage") ?? 1);
+  const page = Number.isInteger(requestedPage) && requestedPage >= 1 && requestedPage <= 1000000
+    ? requestedPage
+    : 1;
+  const resource = useData<{ reviews: ReceivedReview[]; hasMore: boolean }>(
+    `/me/reviews?page=${page}`,
+  );
+  return (
+    <>
+      <Intro title="받은 후기" />
+      <Load resource={resource}>
+        {({ reviews, hasMore }) => (
+          <>
+            {reviews.length ? reviews.map((review) => (
+              <Card key={review.id}>
+                <h2>{review.vehicleName}</h2>
+                <Row label={review.author} value={`${review.rating} / 5점`} />
+                <p className="received-review-text">{review.content}</p>
+                <small>{time(review.createdAt)}</small>
+              </Card>
+            )) : <Notice>{page === 1 ? "받은 후기가 아직 없어요." : "이 페이지에는 후기가 없어요."}</Notice>}
+            {(page > 1 || (hasMore && page < 1000000)) && (
+              <nav className="columns" aria-label="후기 목록 페이지">
+                {page > 1 && (
+                  <Button secondary onClick={() => go(54, { reviewPage: page === 2 ? null : page - 1 })}>
+                    이전 후기
+                  </Button>
+                )}
+                {hasMore && page < 1000000 && (
+                  <Button secondary onClick={() => go(54, { reviewPage: page + 1 })}>
+                    다음 후기
+                  </Button>
+                )}
+              </nav>
+            )}
+          </>
+        )}
+      </Load>
+      <Button secondary onClick={() => go(user?.activeRole === "host" ? 47 : 37, { reviewPage: null })}>
+        마이페이지로 돌아가기
+      </Button>
+    </>
+  );
+}
+
 function Profile({ host }: { host: boolean }) {
   const { user, go, setUser } = useApp();
   const reputation = useData<{
@@ -671,6 +745,10 @@ function Profile({ host }: { host: boolean }) {
           label="매너온도"
           value={`${Number(reputation.data?.mannerTemperature ?? user!.mannerTemperature).toFixed(1)}°C`}
         />
+        <details>
+          <summary>매너온도 기준</summary>
+          <p>가입 시 36.5°C로 시작해요. 현재는 매너온도를 자동으로 올리거나 내리는 기준이 없어요. 이용 후기에 남긴 별점은 받은 평점에 반영돼요.</p>
+        </details>
         <Load resource={reputation}>
           {(data) => (
             <Row
@@ -697,6 +775,7 @@ function Profile({ host }: { host: boolean }) {
           }}
         />
       </Card>
+      <Button onClick={() => go(54, { reviewPage: null })}>받은 후기 보기</Button>
       <h2 className="section-title">내 정보</h2>
       <VerificationStatus hideCompleted />
       {[

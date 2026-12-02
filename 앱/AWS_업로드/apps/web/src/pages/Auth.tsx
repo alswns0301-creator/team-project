@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { User, Vehicle } from "../../../../packages/contracts";
 import { api, ApiError, time } from "../api";
 import { NeighborhoodSearch } from "../NeighborhoodSearch";
@@ -48,6 +48,8 @@ export function AuthPage({ screen }: { screen: number }) {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [recovery, setRecovery] = useState(false);
+  const phoneCheck = useRef(0);
+  const loginIdCheck = useRef(0);
   const verification = useData<any[]>(
     screen === 7 && user ? "/me/verifications" : null,
   );
@@ -151,32 +153,27 @@ export function AuthPage({ screen }: { screen: number }) {
           title="어떤 방식으로 이용하시나요?"
           description="나중에 다른 역할도 추가할 수 있어요."
         />
-        {[
-          ["guest", "차량을 빌리고 싶어요", "주변 차량을 찾고 예약해요"],
-          [
-            "host",
-            "내 차를 공유하고 싶어요",
-            "차량을 등록하고 수익을 확인해요",
-          ],
-        ].map(([value, title, desc]) => (
-          <button
-            className={`role-card ${role === value ? "selected" : ""}`}
-            key={value}
-            onClick={() => setRole(value)}
-          >
-            <span className="role-symbol">{value === "guest" ? "G" : "H"}</span>
-            <span>
-              <strong>{title}</strong>
-              <small>{desc}</small>
-            </span>
-            <input
-              type="radio"
-              aria-label={title}
-              checked={role === value}
-              readOnly
-            />
-          </button>
-        ))}
+        <div role="radiogroup" aria-label="이용 방식">
+          {[
+            ["guest", "차량을 빌리고 싶어요", "주변 차량을 찾고 예약해요"],
+            ["host", "내 차를 공유하고 싶어요", "차량을 등록하고 수익을 확인해요"],
+          ].map(([value, title, desc]) => (
+            <label className={`role-card ${role === value ? "selected" : ""}`} key={value}>
+              <input
+                type="radio"
+                name="signupRole"
+                value={value}
+                aria-label={title}
+                checked={role === value}
+                onChange={() => setRole(value)}
+              />
+              <span>
+                <strong>{title}</strong>
+                <small>{desc}</small>
+              </span>
+            </label>
+          ))}
+        </div>
         <Form
           submit="선택하고 계속"
           onSubmit={async () => {
@@ -228,6 +225,7 @@ export function AuthPage({ screen }: { screen: number }) {
           onClick={() => setRecovery(!recovery)}
         />
         {recovery && <Recovery />}
+        <Menu label="처음 오셨나요? 회원가입" onClick={() => go(2)} />
         {runtime.demoMode ? (
           <>
             <p className="divider">회원가입 없이 체험</p>
@@ -262,7 +260,6 @@ export function AuthPage({ screen }: { screen: number }) {
           </Button>
         )}
         {message && <Notice>{message}</Notice>}
-        <Menu label="처음 오셨나요? 회원가입" onClick={() => go(2)} />
         <Menu label="로그인 없이 차량 둘러보기" onClick={() => go(1, { resumeBooking: null })} />
       </>
     );
@@ -285,7 +282,8 @@ export function AuthPage({ screen }: { screen: number }) {
             if (!consentId) throw new Error("먼저 약관 확인을 눌러 동의해 줘.");
             if (d.password !== d.confirmPassword)
               throw new Error("비밀번호가 일치하지 않습니다.");
-            if (!verified) throw new Error("휴대폰 인증을 완료해 주세요.");
+            if (!verified || challenge?.phone !== d.phone)
+              throw new Error("현재 입력한 휴대폰 번호로 인증을 완료해 주세요.");
             try {
               setUser(
                 await api("/auth/signup", "POST", {
@@ -307,7 +305,6 @@ export function AuthPage({ screen }: { screen: number }) {
             }
             sessionStorage.removeItem("consentId");
             setConsentId("");
-            sessionStorage.removeItem("consentId");
             go(5);
           }}
         >
@@ -315,23 +312,34 @@ export function AuthPage({ screen }: { screen: number }) {
             label="아이디 (영문·숫자 6~20자)"
             name="loginId"
             autoComplete="username"
+            onValueChange={() => {
+              loginIdCheck.current++;
+              setAvailable("");
+              setMessage("");
+            }}
           />
           <Button
             secondary
             onClick={() => {
               const input =
                 document.querySelector<HTMLInputElement>("[name=loginId]");
+              const request = ++loginIdCheck.current;
+              setAvailable("");
+              setMessage("");
               void api(
                 `/auth/login-id-availability?loginId=${encodeURIComponent(input?.value ?? "")}`,
               )
-                .then((r) =>
+                .then((r) => {
+                  if (request !== loginIdCheck.current) return;
                   setAvailable(
                     r.available
                       ? "사용 가능한 아이디입니다."
                       : "이미 사용 중인 아이디입니다.",
-                  ),
-                )
-                .catch(fail);
+                  );
+                })
+                .catch((error) => {
+                  if (request === loginIdCheck.current) fail(error);
+                });
             }}
           >
             중복 확인
@@ -350,16 +358,35 @@ export function AuthPage({ screen }: { screen: number }) {
             type="password"
             autoComplete="new-password"
           />
-          <Input label="휴대폰 번호 (숫자만)" name="phone" type="tel" />
+          <Input
+            label="휴대폰 번호 (숫자만)"
+            name="phone"
+            type="tel"
+            autoComplete="tel-national"
+            onValueChange={() => {
+              phoneCheck.current++;
+              setChallenge(null);
+              setVerified(false);
+              setMessage("");
+            }}
+          />
           <Button
             secondary
             onClick={() => {
               const phone =
                 document.querySelector<HTMLInputElement>("[name=phone]")?.value;
+              const request = ++phoneCheck.current;
+              setChallenge(null);
               setVerified(false);
+              setMessage("");
               void api("/auth/phone-challenges", "POST", { phone })
-                .then(setChallenge)
-                .catch(fail);
+                .then((result) => {
+                  if (request === phoneCheck.current)
+                    setChallenge({ ...result, phone });
+                })
+                .catch((error) => {
+                  if (request === phoneCheck.current) fail(error);
+                });
             }}
           >
             인증번호 받기
@@ -368,10 +395,10 @@ export function AuthPage({ screen }: { screen: number }) {
             <>
               <Notice>
                 {challenge.developmentCode
-                  ? `${challenge.mode === "demo" ? "발표용" : "개발용"} 인증번호: ${challenge.developmentCode} · 5분 이내`
+                  ? `테스트 인증번호 ${challenge.developmentCode} (5분 이내 사용)`
                   : "문자로 받은 인증번호를 입력해 주세요. · 5분 이내"}
               </Notice>
-              <Input label="인증번호 6자리" name="code" />
+              <Input label="인증번호 6자리" name="code" autoComplete="one-time-code" />
               <Button
                 secondary
                 onClick={() => {
@@ -379,16 +406,20 @@ export function AuthPage({ screen }: { screen: number }) {
                     document.querySelector<HTMLInputElement>(
                       "[name=code]",
                     )?.value;
+                  const request = phoneCheck.current;
                   void api(
                     `/auth/phone-challenges/${challenge.id}/verify`,
                     "POST",
                     { code },
                   )
                     .then(() => {
+                      if (request !== phoneCheck.current) return;
                       setVerified(true);
                       setMessage("휴대폰 인증 완료");
                     })
-                    .catch(fail);
+                    .catch((error) => {
+                      if (request === phoneCheck.current) fail(error);
+                    });
                 }}
               >
                 인증 확인
@@ -411,7 +442,7 @@ export function AuthPage({ screen }: { screen: number }) {
       <>
         <Intro
           title="본인 확인을 진행해 주세요"
-          description="개발 인증을 실제 본인 확인과 구분합니다."
+          description="가입이 완료됐어요. 예약에 필요한 확인 3가지 중 첫 번째예요."
         />
         <Notice>
           {runtime.demoMode
@@ -442,7 +473,7 @@ export function AuthPage({ screen }: { screen: number }) {
       <>
         <Intro
           title="내 동네를 확인해요"
-          description="주소를 검색해 사는 동네를 선택하거나 현재 위치로 확인하세요."
+          description="두 번째는 동네 확인이에요. 주소를 검색하거나 현재 위치로 확인해 주세요."
         />
         <NeighborhoodSearch onVerified={() => go(7)} />
         {message && <Notice>{message}</Notice>}
@@ -452,7 +483,7 @@ export function AuthPage({ screen }: { screen: number }) {
     <>
       <Intro
         title="운전면허 정보를 입력해요"
-        description="면허번호 원문은 저장하지 않습니다."
+        description="마지막은 운전면허 확인이에요. 면허번호 원문은 저장하지 않아요."
       />
       <DemoVerification
         kind="license"

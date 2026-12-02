@@ -452,7 +452,7 @@ test("인수와 반납 점검 후 양측 확인과 추가 모의 결제로 정�
   const storageKey = store.tables.uploads.find(
     (row) => row.id === uploadedFileId,
   ).storage_key;
-  const photos = [...photoAngles, "odometer"].map((angle) => ({
+  const photos = photoAngles.map((angle) => ({
     angle,
     uploadId: store.add("uploads", {
       id: randomUUID(),
@@ -530,6 +530,11 @@ test("인수와 반납 점검 후 양측 확인과 추가 모의 결제로 정�
     reviewCount: 1,
   });
   assert.equal((await request("/me/reputation")).value.reviewCount, 0);
+  const receivedReviews = (await request("/me/reviews", { token: hostToken })).value;
+  assert.equal(receivedReviews.reviews[0].content, "테스트 후기");
+  assert.equal(receivedReviews.reviews[0].vehicleName, "테스트 EV6");
+  assert.equal(receivedReviews.hasMore, false);
+  assert.deepEqual((await request("/me/reviews")).value.reviews, []);
   assert.equal(
     (await request(`/bookings/${bookingId}/comparison`)).value.bookingStatus,
     "COMPLETED",
@@ -616,7 +621,7 @@ test("AWS처럼 production 환경에서도 명시적으로 켠 테스트 모드�
   assert.match(stdout, /Production demo mode works/);
 });
 
-test("실제 브라우저에서 테스트 인증 버튼과 전체 54개 화면을 확인해", async (t) => {
+test("실제 브라우저에서 테스트 인증 버튼과 화면 목록 전체를 확인해", async (t) => {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   const context = await browser.newContext();
@@ -737,17 +742,28 @@ test("실제 브라우저에서 테스트 인증 버튼과 전체 54개 화면�
     await inquiry.getByText("예약 · 취소됨", { exact: true }).waitFor();
     await captureReportScreen("report-04-inquiry.png");
     await page.goto(`${base}/screens/22?booking=${bookingId}`);
-    await page.getByText("AI 분석 중", { exact: true }).waitFor();
+    await page.locator(".comparison-photos img").first().waitFor();
+    assert.equal(await page.getByText("AI 분석 중", { exact: true }).count(), 0);
+    const rerun = page.waitForResponse((response) =>
+      response.url().includes(`/bookings/${bookingId}/comparison`) &&
+      response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "AI 비교 다시 하기" }).click();
+    assert.equal((await rerun).status(), 200);
     await page.locator(".comparison-photos img").first().waitFor();
     assert.equal(await page.locator(".comparison-photos img").count(), 16);
     assert.doesNotMatch(
       await page.locator(".comparison-photos").innerText(),
       /앞면|왼쪽 앞 모서리/,
     );
+    await page.goto(`${base}/screens/23?booking=${bookingId}`);
+    await page.getByText("최종 정산을 마쳤어.", { exact: true }).waitFor();
     if (reportScreens) {
-      await page.goto(`${base}/screens/23?booking=${bookingId}`);
-      await page.getByText("최종 정산을 마쳤어.", { exact: true }).waitFor();
       await captureReportScreen("report-03-settlement.png");
+    }
+    await page.getByRole("button", { name: "홈으로 가기" }).click();
+    await page.waitForURL("**/screens/08");
+    if (reportScreens) {
       const reservation = new URLSearchParams({
         vehicle: vehicleId,
         startsAt,
@@ -772,6 +788,36 @@ test("실제 브라우저에서 테스트 인증 버튼과 전체 54개 화면�
         .count(),
       0,
     );
+    await context.addCookies([
+      { name: "geuncha_session", value: hostToken, url: base },
+    ]);
+    await page.goto(`${base}/screens/47`);
+    await page.getByText("매너온도 기준", { exact: true }).click();
+    await page.getByText(/가입 시 36.5°C/).waitFor();
+    assert.equal(await page.getByText("테스트 후기", { exact: true }).count(), 0);
+    const reviewsButton = page.getByRole("button", { name: "받은 후기 보기", exact: true });
+    await reviewsButton.waitFor();
+    assert.ok(await reviewsButton.evaluate((button) =>
+      button.classList.contains("button") &&
+      button.previousElementSibling?.textContent.includes("이용 모드"),
+    ));
+    await reviewsButton.click();
+    await page.waitForURL("**/screens/54");
+    await page.getByRole("heading", { name: "받은 후기", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "테스트 EV6", exact: true }).waitFor();
+    await page.getByText("테스트 후기", { exact: true }).waitFor();
+    await captureReportScreen("report-05-received-reviews.png");
+    await page.getByRole("button", { name: "뒤로가기", exact: true }).click();
+    await page.waitForURL("**/screens/47");
+    await context.addCookies([
+      { name: "geuncha_session", value: guestToken, url: base },
+    ]);
+    await page.goto(`${base}/screens/37`);
+    await page.getByRole("button", { name: "받은 후기 보기" }).click();
+    await page.waitForURL("**/screens/54");
+    await page.getByText("받은 후기가 아직 없어요.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "마이페이지로 돌아가기", exact: true }).click();
+    await page.waitForURL("**/screens/37");
     await context.addCookies([
       { name: "geuncha_session", value: hostToken, url: base },
     ]);

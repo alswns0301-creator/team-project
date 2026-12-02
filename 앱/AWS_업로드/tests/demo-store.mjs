@@ -348,7 +348,20 @@ export function createDemoStore() {
             unread: 0,
           }));
       if (sql.includes("SELECT b.id,v.name AS vehicle_name")) return [];
-      if (sql.includes("FROM reviews r JOIN")) return [];
+      if (sql.includes("FROM reviews r JOIN")) {
+        const limit = Number(sql.match(/LIMIT (\d+)/)[1]);
+        return tables.reviews
+          .filter((review) => review.target_id === values[0])
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || b.id.localeCompare(a.id))
+          .slice(values[1], values[1] + limit)
+          .map((review) => ({
+            ...review,
+            author: tables.users.find((user) => user.id === review.author_id)?.nickname,
+            ...(sql.includes("AS vehicle_name") && {
+              vehicle_name: joinBooking(tables.bookings.find((booking) => booking.id === review.booking_id)).vehicle_name,
+            }),
+          }));
+      }
       if (sql.startsWith("SELECT p.id FROM vehicle_photos"))
         return tables.vehicle_photos.filter(
           (row) => row.upload_id === values[0],

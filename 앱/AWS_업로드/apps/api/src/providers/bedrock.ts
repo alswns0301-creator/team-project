@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { photoAngles } from "../../../../packages/contracts/index.js";
 import { config, aiDemoEnabled } from "../config.js";
-import { one, pool, rows } from "../database/db.js";
+import { json, one, pool, rows } from "../database/db.js";
 import { AppError, ensure } from "../lib/errors.js";
 
 const client = new BedrockRuntimeClient({
@@ -229,7 +229,7 @@ export async function analyzeVehicle(
       grade,
       mode: "demo",
       modelVersion: "demonstration-example",
-      message: `${example.summary} 시연용 결과야.`,
+      message: example.summary,
     };
   }
   const photos = await loadVehicleImages(vehicleId, ownerId);
@@ -316,7 +316,7 @@ export async function recommendPrice(input: {
 export function inspectionComparisonExample() {
   return {
     summary:
-      "시연용 예시: 반납 사진에서 우측 앞문에 새 흠집 후보가 보입니다. 책임이나 수리비는 양측이 원본 사진을 확인해야 합니다.",
+      "비교 결과 예시: 반납 사진의 우측 앞문에 새 흠집이 의심돼요. 차량 상태는 양쪽에서 원본 사진을 확인해 주세요.",
     candidates: [
       {
         angle: "front",
@@ -396,6 +396,7 @@ export async function compareInspectionDamage(bookingId: string) {
   );
   const byAngle = new Map<string, Record<string, (typeof photos)[number]>>();
   for (const photo of photos) {
+    if (!photoAngles.some((angle) => angle === photo.angle)) continue;
     const pair = byAngle.get(photo.angle) ?? {};
     pair[photo.phase] = photo;
     byAngle.set(photo.angle, pair);
@@ -474,7 +475,7 @@ export async function cachedInspectionComparison(bookingId: string) {
   );
   if (!record) return null;
   try {
-    return JSON.parse(record.resultJson as string) as Record<string, unknown>;
+    return json<Record<string, unknown> | null>(record.resultJson, null);
   } catch {
     return null;
   }
